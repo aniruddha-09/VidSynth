@@ -3,6 +3,8 @@ import { Toaster } from "react-hot-toast";
 import Layout from "./components/Layout";
 import HomePage from "./pages/HomePage";
 import ResultPage from "./pages/ResultPage";
+import AnalyticsPage from "./pages/AnalyticsPage";
+import SharedResultPage from "./pages/SharedResultPage";
 
 export default function App() {
   return (
@@ -18,7 +20,9 @@ export default function App() {
         <Route element={<Layout />}>
           <Route path="/" element={<HomePage />} />
           <Route path="/result/:jobId" element={<ResultPage />} />
+          <Route path="/analytics" element={<AnalyticsPage />} />
         </Route>
+        <Route path="/shared/:token" element={<SharedResultPage />} />
       </Routes>
     </>
   );

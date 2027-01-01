@@ -6,9 +6,16 @@ import {
   uploadVideo,
   deleteJob,
   createWebSocket,
+  loginUser,
+  registerUser,
+  ingestYouTube,
 } from "../utils/api";
 
 const useStore = create((set, get) => ({
+  // Auth
+  user: JSON.parse(localStorage.getItem("vidsynth_user") || "null"),
+  token: localStorage.getItem("vidsynth_token") || null,
+
   // Jobs list
   jobs: [],
   totalJobs: 0,
@@ -26,7 +33,43 @@ const useStore = create((set, get) => ({
   // WebSocket
   ws: null,
 
-  // --- Actions ---
+  // --- Auth Actions ---
+
+  login: async (email, password) => {
+    const data = await loginUser(email, password);
+    localStorage.setItem("vidsynth_token", data.access_token);
+    localStorage.setItem(
+      "vidsynth_user",
+      JSON.stringify({ id: data.user_id, username: data.username })
+    );
+    set({
+      token: data.access_token,
+      user: { id: data.user_id, username: data.username },
+    });
+    return data;
+  },
+
+  register: async (email, username, password) => {
+    const data = await registerUser(email, username, password);
+    localStorage.setItem("vidsynth_token", data.access_token);
+    localStorage.setItem(
+      "vidsynth_user",
+      JSON.stringify({ id: data.user_id, username: data.username })
+    );
+    set({
+      token: data.access_token,
+      user: { id: data.user_id, username: data.username },
+    });
+    return data;
+  },
+
+  logout: () => {
+    localStorage.removeItem("vidsynth_token");
+    localStorage.removeItem("vidsynth_user");
+    set({ user: null, token: null, jobs: [], activeJob: null, activeResult: null });
+  },
+
+  // --- Job Actions ---
 
   fetchJobs: async () => {
     set({ jobsLoading: true });
@@ -64,10 +107,24 @@ const useStore = create((set, get) => ({
         set({ uploadProgress: progress });
       });
 
-      // Refresh jobs list
       await get().fetchJobs();
+      set({ uploading: false, uploadProgress: 0 });
+      get().selectJob(response.id);
+      get().connectWebSocket(response.id);
 
-      // Select and track the new job
+      return response;
+    } catch (err) {
+      set({ uploading: false, uploadProgress: 0 });
+      throw err;
+    }
+  },
+
+  submitYouTube: async (url, customPrompt) => {
+    set({ uploading: true, uploadProgress: 0 });
+    try {
+      const response = await ingestYouTube(url, customPrompt);
+
+      await get().fetchJobs();
       set({ uploading: false, uploadProgress: 0 });
       get().selectJob(response.id);
       get().connectWebSocket(response.id);
@@ -95,7 +152,6 @@ const useStore = create((set, get) => ({
   },
 
   connectWebSocket: (jobId) => {
-    // Close existing connection
     const existing = get().ws;
     if (existing) {
       existing.close();
@@ -106,7 +162,6 @@ const useStore = create((set, get) => ({
     ws.onmessage = (event) => {
       const data = JSON.parse(event.data);
 
-      // Update active job progress
       set((state) => ({
         activeJob: state.activeJob
           ? {
@@ -118,7 +173,6 @@ const useStore = create((set, get) => ({
           : state.activeJob,
       }));
 
-      // Update job in list
       set((state) => ({
         jobs: state.jobs.map((j) =>
           j.id === jobId
@@ -132,7 +186,6 @@ const useStore = create((set, get) => ({
         ),
       }));
 
-      // If completed, load result
       if (data.status === "completed") {
         get().selectJob(jobId);
         ws.close();

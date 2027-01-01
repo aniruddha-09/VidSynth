@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FiDownload, FiFileText, FiCode, FiType } from "react-icons/fi";
+import { FiDownload, FiFileText, FiCode, FiType, FiFile } from "react-icons/fi";
 import toast from "react-hot-toast";
 import { exportResult } from "../utils/api";
 
@@ -7,6 +7,7 @@ const FORMATS = [
   { id: "markdown", label: "Markdown", icon: FiFileText, ext: ".md" },
   { id: "srt", label: "Subtitles (SRT)", icon: FiType, ext: ".srt" },
   { id: "json", label: "JSON", icon: FiCode, ext: ".json" },
+  { id: "pdf", label: "PDF Report", icon: FiFile, ext: ".pdf" },
 ];
 
 export default function ExportMenu({ jobId }) {
@@ -38,7 +39,7 @@ export default function ExportMenu({ jobId }) {
         <FiDownload className="w-4 h-4 text-gray-500" />
         <h3 className="font-medium text-sm">Export</h3>
       </div>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         {FORMATS.map((format) => (
           <button
             key={format.id}

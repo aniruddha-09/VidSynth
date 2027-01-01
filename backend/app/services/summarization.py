@@ -246,11 +246,20 @@ def build_full_summary(
     transcript: TranscriptResult,
     scenes: list[SceneInfo],
     chapters: list[Chapter],
+    custom_prompt: str | None = None,
 ) -> SummaryResult:
-    """Build the complete summary result with all components."""
+    """Build the complete summary result with all components.
+
+    If custom_prompt is provided, it's prepended to the text to guide
+    the summarizer towards specific aspects of the content.
+    """
     full_text = transcript.full_text
 
-    summary = summarize_text(full_text)
+    text_for_summary = full_text
+    if custom_prompt:
+        text_for_summary = f"{custom_prompt}\n\n{full_text}"
+
+    summary = summarize_text(text_for_summary)
     title = generate_title(summary)
     takeaways = extract_key_takeaways(full_text)
     topics = extract_topics(full_text)

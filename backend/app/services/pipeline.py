@@ -5,7 +5,7 @@ import json
 import traceback
 from pathlib import Path
 
-from app.core.config import settings
+from app.core.config import get_settings
 from app.core.database import database, jobs_table
 from app.models.schemas import VideoResult
 from app.services.progress import progress_manager
@@ -16,6 +16,8 @@ from app.utils.file_utils import get_video_duration
 from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
+
+settings = get_settings()
 
 # Semaphore to limit concurrent jobs
 _semaphore = asyncio.Semaphore(settings.max_concurrent_jobs)
@@ -52,7 +54,11 @@ async def _update_job(
     )
 
 
-async def process_video(job_id: str, video_path: Path) -> None:
+async def process_video(
+    job_id: str,
+    video_path: Path,
+    custom_prompt: str | None = None,
+) -> None:
     """Run the full analysis pipeline for a video.
 
     Steps:
@@ -60,8 +66,13 @@ async def process_video(job_id: str, video_path: Path) -> None:
       2. Transcribe speech (Whisper)
       3. Detect scenes (PySceneDetect)
       4. Extract keyframes (OpenCV)
-      5. Generate chapters
-      6. Summarize content
+      5. Speaker diarization (optional)
+      6. Generate chapters
+      7. Summarize content (with optional custom prompt)
+      8. Sentiment analysis
+      9. Build search index (FAISS)
+      10. Auto-select thumbnail
+      11. Generate word cloud
     """
     async with _semaphore:
         output_dir = settings.output_dir / job_id
@@ -79,29 +90,116 @@ async def process_video(job_id: str, video_path: Path) -> None:
             transcript = await asyncio.to_thread(transcribe, audio_path)
 
             # Step 3: Detect scenes
-            await _update_job(job_id, "processing", 50.0, "Detecting scenes")
+            await _update_job(job_id, "processing", 35.0, "Detecting scenes")
             scene_boundaries = await asyncio.to_thread(
                 detect_scenes, video_path
             )
 
             # Step 4: Extract keyframes
-            await _update_job(job_id, "processing", 60.0, "Extracting keyframes")
+            await _update_job(job_id, "processing", 42.0, "Extracting keyframes")
             keyframes_dir = output_dir / "keyframes"
             scenes = await asyncio.to_thread(
                 extract_keyframes, video_path, scene_boundaries, keyframes_dir
             )
 
-            # Step 5: Generate chapters
-            await _update_job(job_id, "processing", 70.0, "Generating chapters")
+            # Step 5: Speaker diarization
+            speakers = None
+            if settings.diarization_enabled:
+                try:
+                    await _update_job(job_id, "processing", 48.0, "Diarizing speakers")
+                    from app.services.diarization import diarize_audio
+
+                    speakers_raw = await asyncio.to_thread(diarize_audio, audio_path)
+                    if speakers_raw:
+                        from app.models.schemas import SpeakerSegment
+
+                        speakers = [
+                            SpeakerSegment(**s) for s in speakers_raw
+                        ]
+                except Exception as e:
+                    logger.warning("Diarization skipped: %s", e)
+
+            # Step 6: Generate chapters
+            await _update_job(job_id, "processing", 55.0, "Generating chapters")
             chapters = await asyncio.to_thread(
                 generate_chapters, transcript, scenes
             )
 
-            # Step 6: Summarize
-            await _update_job(job_id, "processing", 85.0, "Summarizing content")
+            # Step 7: Summarize
+            await _update_job(job_id, "processing", 65.0, "Summarizing content")
             summary = await asyncio.to_thread(
-                build_full_summary, transcript, scenes, chapters
+                build_full_summary, transcript, scenes, chapters, custom_prompt
             )
+
+            # Step 8: Sentiment analysis
+            sentiment = None
+            try:
+                await _update_job(job_id, "processing", 75.0, "Analyzing sentiment")
+                from app.services.sentiment import (
+                    analyze_sentiment,
+                    compute_sentiment_summary,
+                )
+
+                segments_for_sentiment = [
+                    {"start": s.start, "end": s.end, "text": s.text}
+                    for s in transcript.segments
+                ]
+                sentiment_segments = await asyncio.to_thread(
+                    analyze_sentiment, segments_for_sentiment
+                )
+                sentiment_summary = compute_sentiment_summary(sentiment_segments)
+
+                from app.models.schemas import SegmentSentiment, SentimentSummary
+
+                sentiment = SentimentSummary(
+                    overall=sentiment_summary["overall"],
+                    distribution=sentiment_summary["distribution"],
+                    trend=sentiment_summary["trend"],
+                    segments=[SegmentSentiment(**s) for s in sentiment_segments],
+                )
+            except Exception as e:
+                logger.warning("Sentiment analysis skipped: %s", e)
+
+            # Step 9: Build search index
+            try:
+                await _update_job(job_id, "processing", 82.0, "Building search index")
+                from app.services.search import build_index
+
+                segments_for_index = [
+                    {"start": s.start, "end": s.end, "text": s.text}
+                    for s in transcript.segments
+                ]
+                await asyncio.to_thread(build_index, job_id, segments_for_index)
+            except Exception as e:
+                logger.warning("Search index skipped: %s", e)
+
+            # Step 10: Auto-select thumbnail
+            thumbnail_path = None
+            try:
+                await _update_job(job_id, "processing", 88.0, "Selecting thumbnail")
+                from app.services.thumbnail import select_best_thumbnail
+
+                thumbnail_path = await asyncio.to_thread(
+                    select_best_thumbnail, keyframes_dir, output_dir
+                )
+            except Exception as e:
+                logger.warning("Thumbnail selection skipped: %s", e)
+
+            # Step 11: Word cloud
+            word_cloud = None
+            try:
+                await _update_job(job_id, "processing", 92.0, "Generating word cloud")
+                from app.services.wordcloud_svc import generate_word_frequencies
+
+                wc_data = await asyncio.to_thread(
+                    generate_word_frequencies, transcript.full_text
+                )
+                if wc_data:
+                    from app.models.schemas import WordFrequency
+
+                    word_cloud = [WordFrequency(**w) for w in wc_data]
+            except Exception as e:
+                logger.warning("Word cloud skipped: %s", e)
 
             # Get duration
             duration = get_video_duration(video_path) or 0.0
@@ -114,6 +212,10 @@ async def process_video(job_id: str, video_path: Path) -> None:
                 summary=summary,
                 duration_seconds=duration,
                 word_count=word_count,
+                speakers=speakers,
+                sentiment=sentiment,
+                thumbnail_path=thumbnail_path,
+                word_cloud=word_cloud,
             )
 
             # Store result
@@ -129,6 +231,25 @@ async def process_video(job_id: str, video_path: Path) -> None:
                 .values(duration_seconds=duration)
             )
 
+            # Send notifications
+            try:
+                row = await database.fetch_one(
+                    jobs_table.select().where(jobs_table.c.id == job_id)
+                )
+                if row:
+                    from app.services.notifications import notify_job_completion
+
+                    await notify_job_completion(
+                        job_id=job_id,
+                        filename=row["original_filename"],
+                        status="completed",
+                        summary=summary.summary,
+                        webhook_url=row.get("webhook_url"),
+                        notification_email=row.get("notification_email"),
+                    )
+            except Exception as e:
+                logger.warning("Notifications failed: %s", e)
+
             logger.info(
                 "Job %s completed: %d words, %d scenes, %d chapters",
                 job_id,
@@ -142,6 +263,24 @@ async def process_video(job_id: str, video_path: Path) -> None:
             logger.error("Job %s failed: %s", job_id, error_msg)
             logger.debug(traceback.format_exc())
             await _update_job(job_id, "failed", 0.0, "Error", error=error_msg)
+
+            # Notify on failure too
+            try:
+                row = await database.fetch_one(
+                    jobs_table.select().where(jobs_table.c.id == job_id)
+                )
+                if row:
+                    from app.services.notifications import notify_job_completion
+
+                    await notify_job_completion(
+                        job_id=job_id,
+                        filename=row["original_filename"],
+                        status="failed",
+                        webhook_url=row.get("webhook_url"),
+                        notification_email=row.get("notification_email"),
+                    )
+            except Exception:
+                pass
 
         finally:
             await progress_manager.close_all(job_id)

@@ -19,3 +19,26 @@ httpx==0.26.0
 pytest==7.4.4
 pytest-asyncio==0.23.3
 pytest-cov==4.1.0
+# Auth
+passlib[bcrypt]==1.7.4
+# Rate limiting
+slowapi==0.1.9
+# Redis caching
+redis>=5.0.0
+# Speaker diarization
+pyannote.audio>=3.1.0
+# Sentiment analysis
+scipy>=1.11.0
+# Semantic search
+sentence-transformers>=2.2.0
+faiss-cpu>=1.7.4
+# YouTube ingest
+yt-dlp>=2024.1.0
+# PDF export
+reportlab>=4.0.0
+# Word cloud
+# (uses stdlib Counter — no extra dep)
+# Notifications
+# (httpx already listed; smtplib is stdlib)
+# Ruff linter (dev)
+ruff>=0.1.0

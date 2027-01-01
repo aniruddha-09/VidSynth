@@ -1,18 +1,29 @@
 import { useEffect, useState, useRef } from "react";
 import { useParams, Link } from "react-router-dom";
-import { FiArrowLeft, FiClock, FiFileText, FiFilm } from "react-icons/fi";
+import {
+  FiArrowLeft, FiClock, FiFileText, FiFilm,
+  FiMessageCircle, FiActivity, FiCloud, FiUsers,
+} from "react-icons/fi";
 import useStore from "../hooks/useStore";
 import VideoPlayer from "../components/VideoPlayer";
 import TranscriptViewer from "../components/TranscriptViewer";
 import SummaryPanel from "../components/SummaryPanel";
 import SceneGrid from "../components/SceneGrid";
 import ExportMenu from "../components/ExportMenu";
+import SearchBar from "../components/SearchBar";
+import SentimentChart from "../components/SentimentChart";
+import WordCloudViz from "../components/WordCloudViz";
+import SpeakerList from "../components/SpeakerList";
+import ShareButton from "../components/ShareButton";
 import { formatTime } from "../utils/format";
 
 const TABS = [
   { id: "summary", label: "Summary", icon: FiFileText },
   { id: "transcript", label: "Transcript", icon: FiClock },
   { id: "scenes", label: "Scenes", icon: FiFilm },
+  { id: "sentiment", label: "Sentiment", icon: FiActivity },
+  { id: "wordcloud", label: "Words", icon: FiCloud },
+  { id: "speakers", label: "Speakers", icon: FiUsers },
 ];
 
 export default function ResultPage() {
@@ -69,7 +80,6 @@ export default function ResultPage() {
     );
   }
 
-  const videoUrl = `/outputs/${jobId}/audio.wav`; // Fallback
   const stats = [
     { label: "Duration", value: formatTime(activeResult.duration_seconds) },
     { label: "Words", value: activeResult.word_count.toLocaleString() },
@@ -80,33 +90,36 @@ export default function ResultPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center gap-4">
-        <Link
-          to="/"
-          className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
-        >
-          <FiArrowLeft className="w-5 h-5" />
-        </Link>
-        <div>
-          <h1 className="text-xl font-bold">{activeJob.filename}</h1>
-          <div className="flex gap-4 text-sm text-gray-500 mt-1">
-            {stats.map((s) => (
-              <span key={s.label}>
-                {s.label}: <strong>{s.value}</strong>
-              </span>
-            ))}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-4">
+          <Link
+            to="/"
+            className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+          >
+            <FiArrowLeft className="w-5 h-5" />
+          </Link>
+          <div>
+            <h1 className="text-xl font-bold">{activeJob.filename}</h1>
+            <div className="flex gap-4 text-sm text-gray-500 mt-1">
+              {stats.map((s) => (
+                <span key={s.label}>
+                  {s.label}: <strong>{s.value}</strong>
+                </span>
+              ))}
+            </div>
           </div>
         </div>
+        <ShareButton jobId={jobId} />
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-1 p-1 bg-gray-100 dark:bg-gray-800 rounded-lg w-fit">
+      <div className="flex gap-1 p-1 bg-gray-100 dark:bg-gray-800 rounded-lg overflow-x-auto">
         {TABS.map((tab) => (
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id)}
             className={`
-              flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-all
+              flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-all whitespace-nowrap
               ${
                 activeTab === tab.id
                   ? "bg-white dark:bg-gray-900 shadow-sm text-primary-600"
@@ -136,15 +149,18 @@ export default function ResultPage() {
           )}
 
           {activeTab === "scenes" && (
-            <SceneGrid
-              jobId={jobId}
-              scenes={activeResult.scenes}
-            />
+            <SceneGrid jobId={jobId} scenes={activeResult.scenes} />
           )}
+
+          {activeTab === "sentiment" && <SentimentChart jobId={jobId} />}
+          {activeTab === "wordcloud" && <WordCloudViz jobId={jobId} />}
+          {activeTab === "speakers" && <SpeakerList jobId={jobId} />}
         </div>
 
         {/* Sidebar */}
         <div className="space-y-4">
+          <SearchBar jobId={jobId} />
+
           {/* Chapters quick nav */}
           {activeResult.chapters.length > 0 && (
             <div className="card p-4">
