@@ -1,0 +1,60 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+venv/
+.venv/
+env/
+
+# Node
+node_modules/
+frontend/build/
+frontend/dist/
+.next/
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Uploads & outputs
+backend/uploads/
+backend/outputs/
+*.mp4
+*.avi
+*.mkv
+*.mov
+*.mp3
+*.wav
+
+# Models cache
+backend/models/
+.cache/
+
+# Coverage
+htmlcov/
+.coverage
+coverage.xml
+
+# Docker
+.dockerignore
+
+# Logs
+*.log
+logs/

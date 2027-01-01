@@ -1,0 +1,33 @@
+version: "3.9"
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    ports:
+      - "8000:8000"
+    volumes:
+      - uploads:/app/uploads
+      - outputs:/app/outputs
+      - db:/app/data
+    environment:
+      - VIDSYNTH_DATABASE_URL=sqlite+aiosqlite:///./data/vidsynth.db
+      - VIDSYNTH_WHISPER_MODEL=base
+      - VIDSYNTH_DEBUG=false
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  uploads:
+  outputs:
+  db:
