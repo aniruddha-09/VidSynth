@@ -12,12 +12,11 @@ from slowapi.util import get_remote_address
 
 from app.api.routes import auth_router, health_router, router
 from app.core.cache import cache_close
-from app.core.config import get_settings
+from app.core.config import settings
 from app.core.database import create_tables, database
 from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
-settings = get_settings()
 
 # Rate limiter
 limiter = Limiter(key_func=get_remote_address)

@@ -5,7 +5,7 @@ import json
 import traceback
 from pathlib import Path
 
-from app.core.config import get_settings
+from app.core.config import settings
 from app.core.database import database, jobs_table
 from app.models.schemas import VideoResult
 from app.services.progress import progress_manager
@@ -17,7 +17,6 @@ from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
 
-settings = get_settings()
 
 # Semaphore to limit concurrent jobs
 _semaphore = asyncio.Semaphore(settings.max_concurrent_jobs)

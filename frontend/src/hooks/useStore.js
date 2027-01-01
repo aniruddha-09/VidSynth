@@ -136,6 +136,13 @@ const useStore = create((set, get) => ({
     }
   },
 
+  addJob: (job) => {
+    set((state) => ({
+      jobs: [job, ...state.jobs],
+      totalJobs: state.totalJobs + 1,
+    }));
+  },
+
   removeJob: async (jobId) => {
     try {
       await deleteJob(jobId);

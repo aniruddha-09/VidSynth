@@ -20,7 +20,7 @@ from fastapi.responses import FileResponse, PlainTextResponse, Response
 
 from app.core.auth import get_current_user, register_user, require_user, authenticate_user
 from app.core.cache import cache_delete, cache_get, cache_set
-from app.core.config import get_settings
+from app.core.config import settings
 from app.core.database import analytics_table, database, jobs_table, users_table
 from app.models.schemas import (
     AnalyticsSummary,
@@ -56,7 +56,6 @@ from app.utils.file_utils import (
 from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
-settings = get_settings()
 
 router = APIRouter(prefix="/api/v1", tags=["video"])
 
